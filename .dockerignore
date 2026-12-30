@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/out
+**/.next
+**/__pycache__
+**/test-results
+.git
+.env
+docs
+e2e

@@ -1,0 +1,17 @@
+# Puts everything online on Render's free plan as one web service.
+services:
+  - type: web
+    name: tripsphere
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      # Paste any PostgreSQL address. A database you already have is fine:
+      # this project keeps all its tables in its own "tripsphere" schema.
+      - { key: DATABASE_URL, sync: false }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: SERVICE_KEY, generateValue: true }
+      - { key: WEBHOOK_SECRET, generateValue: true }
+      - { key: COOKIE_SECURE, value: "true" }
+      - { key: SEED_DEMO, value: "true" }

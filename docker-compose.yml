@@ -1,0 +1,62 @@
+name: tripsphere
+
+x-api: &api
+  build: { context: ., target: api }
+  image: tripsphere-api
+  restart: unless-stopped
+  environment: &env
+    DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?copy .env.example to .env first}@db:5432/tripsphere
+    JWT_SECRET: ${JWT_SECRET:?}
+    SERVICE_KEY: ${SERVICE_KEY:?}
+    WEBHOOK_SECRET: ${WEBHOOK_SECRET:?}
+    PRICING_URL: http://pricing:8001
+    REDIS_URL: redis://redis:6379
+    SEED_DEMO: ${SEED_DEMO:-true}
+    HOLD_MINUTES: ${HOLD_MINUTES:-10}
+    NOTIFY_FAIL: ${NOTIFY_FAIL:-false}
+    PAYMENT_FAIL: ${PAYMENT_FAIL:-false}
+    RUN_WORKER: "false"
+  mem_limit: 512m
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_DB: tripsphere, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    networks: [inside]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d tripsphere"], interval: 5s, retries: 10 }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [inside]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
+
+  pricing:
+    build: services/pricing
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/tripsphere
+      SERVICE_KEY: ${SERVICE_KEY}
+    mem_limit: 256m
+    depends_on: { db: { condition: service_healthy } }
+    networks: [inside]
+
+  api:
+    <<: *api
+    ports: ["${WEB_PORT:-4902}:4000"]
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_healthy }, pricing: { condition: service_healthy } }
+    networks: [inside, outside]
+
+  worker:
+    <<: *api
+    command: ["node", "dist/worker-main.js"]
+    healthcheck: { disable: true }
+    depends_on: { api: { condition: service_healthy } }
+    networks: [inside]
+
+volumes: { db-data: {} }
+networks:
+  inside: { internal: true } # the database and Redis cannot be reached from outside
+  outside: {}
